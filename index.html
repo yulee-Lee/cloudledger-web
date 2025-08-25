@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CloudLedger Admin</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans TC", Arial, sans-serif; margin: 24px; }
+    h1 { margin-bottom: 8px; }
+    .card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin: 12px 0; }
+    input, button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #d1d5db; }
+    button { cursor: pointer; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    pre { background: #0b1021; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; }
+    .muted { color: #6b7280; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>CloudLedger Admin</h1>
+  <div class="muted">連線到 <code id="apiBase"></code></div>
+
+  <div class="card">
+    <h3>登入</h3>
+    <div class="row">
+      <input id="email" placeholder="Email" value="admin@test.com" />
+      <input id="password" placeholder="Password" type="password" value="P@ssw0rd!" />
+      <button id="loginBtn">登入</button>
+      <button id="logoutBtn">登出</button>
+    </div>
+    <div class="muted">Access Token 會存在 localStorage（僅做示範）。</div>
+    <pre id="tokenBox" hidden></pre>
+  </div>
+
+  <div class="card">
+    <h3>我的資料 /api/users/me</h3>
+    <div class="row">
+      <button id="meBtn">取得我的資料</button>
+    </div>
+    <pre id="meBox" hidden></pre>
+  </div>
+
+  <div class="card">
+    <h3>使用者數量 /api/users-count</h3>
+    <div class="row">
+      <button id="countBtn">取得數量</button>
+    </div>
+    <pre id="countBox" hidden></pre>
+  </div>
+
+  <div class="card">
+    <h3>使用者清單（Admin） /api/users 或 /api/users/all</h3>
+    <div class="row">
+      <button id="usersBtn">取得清單</button>
+    </div>
+    <pre id="usersBox" hidden></pre>
+  </div>
+
+  <script>
+    // === 設定你的後端 ===
+    const API_BASE = "https://yulee1.onrender.com";
+    document.getElementById("apiBase").textContent = API_BASE;
+
+    // === 簡單工具 ===
+    const tokenKey = "cloudledger.token";
+    const getToken = () => localStorage.getItem(tokenKey) || "";
+    const setToken = (t) => localStorage.setItem(tokenKey, t);
+    const clearToken = () => localStorage.removeItem(tokenKey);
+
+    const showJson = (el, obj) => {
+      el.hidden = false;
+      el.textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+    };
+
+    const authHeaders = () => ({
+      "Authorization": `Bearer ${getToken()}`,
+      "Content-Type": "application/json"
+    });
+
+    // === 登入/登出 ===
+    document.getElementById("loginBtn").onclick = async () => {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      try {
+        const r = await fetch(`${API_BASE}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        if (!r.ok) {
+          showJson(tokenBox, `登入失敗：${r.status} ${r.statusText}`);
+          return;
+        }
+        const j = await r.json();
+        setToken(j.accessToken);
+        showJson(tokenBox, j);
+      } catch (e) {
+        showJson(tokenBox, String(e));
+      }
+    };
+
+    document.getElementById("logoutBtn").onclick = () => {
+      clearToken();
+      showJson(tokenBox, "已清除 token。");
+    };
+
+    // === 我是誰 ===
+    document.getElementById("meBtn").onclick = async () => {
+      try {
+        const r = await fetch(`${API_BASE}/api/users/me`, { headers: authHeaders() });
+        const text = await r.text();
+        let j; try { j = JSON.parse(text); } catch { j = text; }
+        showJson(meBox, j);
+      } catch (e) { showJson(meBox, String(e)); }
+    };
+
+    // === 數量 ===
+    document.getElementById("countBtn").onclick = async () => {
+      try {
+        const r = await fetch(`${API_BASE}/api/users-count`, { headers: authHeaders() });
+        const text = await r.text();
+        let j; try { j = JSON.parse(text); } catch { j = text; }
+        showJson(countBox, j);
+      } catch (e) { showJson(countBox, String(e)); }
+    };
+
+    // === 使用者清單（優先打 Controller /api/users/all；403 再退 Minimal /api/users） ===
+    document.getElementById("usersBtn").onclick = async () => {
+      try {
+        let r = await fetch(`${API_BASE}/api/users/all`, { headers: authHeaders() });
+        if (r.status === 403) {
+          // 非 Admin 改打 Minimal GET /api/users（如果你保留）
+          r = await fetch(`${API_BASE}/api/users`, { headers: authHeaders() });
+        }
+        const text = await r.text();
+        let j; try { j = JSON.parse(text); } catch { j = text; }
+        showJson(usersBox, j);
+      } catch (e) { showJson(usersBox, String(e)); }
+    };
+
+    // 自動顯示現有 token 摘要
+    if (getToken()) showJson(tokenBox, { accessToken: getToken().slice(0,36) + "..." });
+  </script>
+</body>
+</html>
